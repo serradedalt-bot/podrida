@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Marcador Podrida</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; font-family:-apple-system,Roboto,sans-serif; background:#0a1410; color:#ede4d3; overscroll-behavior:none; }
+  body {
+    display:flex; flex-direction:column; user-select:none; min-height:100%;
+    background:
+      radial-gradient(120% 80% at 50% -10%, #123322 0%, #0a1410 60%),
+      #0a1410;
+  }
+
+  header { text-align:center; padding:16px 8px 12px; border-bottom:1px solid #8a6d3b; }
+  header h1 { font-size:26px; letter-spacing:6px; color:#d4af37; font-weight:800; text-shadow:0 1px 8px rgba(212,175,55,.4); }
+  header .sub { font-size:11px; opacity:.6; margin-top:4px; letter-spacing:2px; text-transform:uppercase; }
+
+  .screen { flex:1; display:flex; flex-direction:column; padding:16px; gap:14px; }
+  .hidden { display:none !important; }
+
+  /* ---------- CONFIG ---------- */
+  .cfg { max-width:460px; width:100%; margin:0 auto; }
+  .field { background:#0e3a24; border:1px solid rgba(138,109,59,.35); border-radius:16px; padding:16px; }
+  .field label { font-size:12px; display:block; margin-bottom:12px; opacity:.7; letter-spacing:1px; text-transform:uppercase; }
+  .stepper { display:flex; align-items:center; gap:16px; justify-content:center; }
+  .stepper button { width:56px; height:56px; font-size:32px; font-weight:800; border:none; border-radius:14px; background:#c9a227; color:#0a1410; }
+  .stepper button:active { transform:scale(.94); }
+  .stepper .val { font-size:48px; font-weight:800; min-width:80px; text-align:center; color:#d4af37; }
+
+  .names input {
+    width:100%; padding:13px 14px; margin-bottom:8px; border-radius:11px; border:1px solid #8a6d3b;
+    background:#0a1410; color:#ede4d3; font-size:16px;
+  }
+  .names input:last-child { margin-bottom:0; }
+  .names input:focus { outline:2px solid #c9a227; }
+
+  .modes { display:flex; gap:8px; }
+  .modes button { flex:1; padding:13px 6px; border-radius:11px; border:1px solid #8a6d3b; background:#0a1410; color:#ede4d3; font-size:13px; font-weight:600; }
+  .modes button.sel { background:#c9a227; color:#0a1410; border-color:#c9a227; }
+
+  .startbtn {
+    padding:17px; border:none; border-radius:14px; background:#c9a227; color:#0a1410;
+    font-size:17px; font-weight:800; letter-spacing:1px; margin-top:6px;
+    box-shadow:0 4px 16px rgba(201,162,39,.25);
+  }
+  .startbtn:active { transform:scale(.99); }
+
+  /* ---------- GAME ---------- */
+  #gameScreen { padding:14px 14px 0; gap:12px; }
+
+  /* barra de ronda protagonista */
+  .roundbar {
+    background:linear-gradient(135deg,#0e4d2c,#0b3a21);
+    border:1px solid rgba(212,175,55,.3); border-radius:16px;
+    padding:14px; text-align:center; flex:0 0 auto;
+  }
+  .roundbar .rlabel { font-size:11px; opacity:.65; letter-spacing:2px; text-transform:uppercase; }
+  .roundbar .rmain { font-size:15px; margin-top:4px; }
+  .roundbar .rmain .rnum { color:#d4af37; font-weight:800; font-size:22px; }
+  .roundbar .rmain .rcards { color:#d4af37; font-weight:800; font-size:22px; }
+
+  /* zona de entrada = elemento principal */
+  .entry {
+    background:#0e3a24; border:1px solid rgba(138,109,59,.4); border-radius:16px;
+    padding:16px 14px; flex:0 0 auto;
+  }
+  .entry .who { font-size:16px; margin-bottom:2px; text-align:center; }
+  .entry .who b { color:#d4af37; font-size:19px; }
+  .entry .phase { font-size:13px; opacity:.7; text-align:center; margin-bottom:14px; }
+  .numpad { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
+  .numpad button {
+    aspect-ratio:1/1; font-size:20px; font-weight:700; border:1px solid #8a6d3b;
+    border-radius:12px; background:#0f2018; color:#ede4d3;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .numpad button:active { background:#c9a227; color:#0a1410; }
+  .numpad button.warn { border-color:#a83232; color:#e08a8a; }
+
+  /* tabla de puntuación */
+  .board {
+    flex:1 1 auto; overflow-y:auto; min-height:0;
+    background:#0c2418; border:1px solid rgba(138,109,59,.25); border-radius:16px; padding:4px 6px 6px;
+  }
+  table { width:100%; border-collapse:collapse; }
+  th, td { padding:9px 4px; text-align:center; font-size:15px; border-bottom:1px solid rgba(255,255,255,.07); }
+  th { position:sticky; top:0; background:#0c2418; font-size:12px; color:#d4af37; z-index:2; padding-top:8px; }
+  th .tot { display:block; font-size:22px; font-weight:800; color:#ede4d3; margin-top:2px; }
+  th .tot.leader { color:#d4af37; }
+  td.round-lbl { font-size:11px; opacity:.55; text-align:left; padding-left:8px; letter-spacing:.5px; }
+  tr.current td { background:rgba(212,175,55,.1); }
+  td small { opacity:.65; }
+
+  /* botones inferiores fijos */
+  .gbtns {
+    display:flex; gap:10px; padding:12px 0 14px; flex:0 0 auto;
+    position:sticky; bottom:0;
+    background:linear-gradient(to top, #0a1410 70%, transparent);
+  }
+  .gbtns button { flex:1; padding:15px; border:none; border-radius:13px; font-size:15px; font-weight:700; }
+  .gbtns .undo { background:#243530; color:#ede4d3; border:1px solid rgba(138,109,59,.3); }
+  .gbtns .new { background:#5e1a1a; color:#ede4d3; }
+
+  dialog { border:none; border-radius:18px; padding:26px; background:#0e3a24; color:#ede4d3; text-align:center; max-width:82%; border:1px solid rgba(212,175,55,.35); }
+  dialog h3 { color:#d4af37; font-size:22px; margin-bottom:8px; }
+  dialog p { font-size:15px; opacity:.9; line-height:1.4; }
+  dialog button { margin-top:18px; background:#c9a227; color:#0a1410; border:none; padding:13px 28px; border-radius:12px; font-weight:800; }
+  dialog::backdrop { background:rgba(0,0,0,.7); }
+</style>
+</head>
+<body>
+<header>
+  <h1>PODRIDA</h1>
+  <div class="sub" id="hsub">Configuració</div>
+</header>
+
+<!-- PANTALLA DE CONFIGURACIÓN -->
+<div class="screen cfg" id="cfgScreen">
+  <div class="field">
+    <label>Nombre de jugadors</label>
+    <div class="stepper">
+      <button id="pMinus">−</button>
+      <div class="val" id="pVal">4</div>
+      <button id="pPlus">+</button>
+    </div>
+  </div>
+
+  <div class="field names" id="namesField">
+    <label>Noms</label>
+    <div id="nameInputs"></div>
+  </div>
+
+  <div class="field">
+    <label>Mode de repartiment</label>
+    <div class="modes" id="modes">
+      <button data-mode="updown" class="sel">Pujar i baixar</button>
+      <button data-mode="up">Només pujar</button>
+      <button data-mode="fixed">Fix</button>
+    </div>
+    <div id="modeExtra" style="margin-top:10px;font-size:13px;opacity:.85;text-align:center;"></div>
+  </div>
+
+  <button class="startbtn" id="startBtn">COMENÇAR PARTIDA</button>
+</div>
+
+<!-- PANTALLA DE JUEGO -->
+<div class="screen hidden" id="gameScreen">
+  <div class="roundbar">
+    <div class="rlabel">Ronda</div>
+    <div class="rmain"><span class="rnum" id="rNum">1</span> &nbsp;·&nbsp; <span class="rcards" id="rCards">0</span> cartes</div>
+  </div>
+
+  <div class="entry" id="entryBox">
+    <div class="who">Torn de <b id="curPlayer">—</b></div>
+    <div class="phase" id="phaseLbl">Quantes aposta?</div>
+    <div class="numpad" id="numpad"></div>
+  </div>
+
+  <div class="board">
+    <table id="scoreTable"></table>
+  </div>
+
+  <div class="gbtns">
+    <button class="undo" id="undoBtn">↶ Desfer</button>
+    <button class="new" id="newBtn">↺ Nova</button>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <h3 id="dlgTitle"></h3>
+  <p id="dlgMsg"></p>
+  <button id="dlgClose">OK</button>
+</dialog>
+
+<script>
+// ---------- ESTADO ----------
+let cfg = { players:4, names:[], mode:'updown' };
+let G = null; // estado de partida
+
+const $ = id => document.getElementById(id);
+function dialog(title,msg){ $('dlgTitle').textContent=title; $('dlgMsg').textContent=msg; $('dlg').showModal(); }
+$('dlgClose').onclick=()=>$('dlg').close();
+
+// ---------- CONFIG ----------
+function renderNames(){
+  const wrap=$('nameInputs'); 
+  const prev={}; wrap.querySelectorAll('input').forEach((inp,i)=>prev[i]=inp.value);
+  wrap.innerHTML='';
+  for(let i=0;i<cfg.players;i++){
+    const inp=document.createElement('input');
+    inp.type='text'; inp.placeholder='Jugador '+(i+1);
+    inp.value = prev[i] || cfg.names[i] || '';
+    wrap.appendChild(inp);
+  }
+}
+function updateModeExtra(){
+  const m=cfg.mode;
+  let txt='';
+  if(m==='updown') txt='Puja d\'1 carta fins al màxim i torna a baixar.';
+  if(m==='up') txt='Comença en 1 carta i puja fins al màxim.';
+  if(m==='fixed') txt='Totes les rondes amb el mateix nombre de cartes.';
+  $('modeExtra').textContent=txt;
+}
+$('pMinus').onclick=()=>{ if(cfg.players>2){ cfg.players--; $('pVal').textContent=cfg.players; renderNames(); } };
+$('pPlus').onclick=()=>{ if(cfg.players<10){ cfg.players++; $('pVal').textContent=cfg.players; renderNames(); } };
+document.querySelectorAll('#modes button').forEach(b=>{
+  b.onclick=()=>{ cfg.mode=b.dataset.mode; document.querySelectorAll('#modes button').forEach(x=>x.classList.toggle('sel',x===b)); updateModeExtra(); };
+});
+
+// ---------- MOTOR DE RONDAS ----------
+function maxCards(n){ return Math.floor(48/n); } // baraja española 48; usa 40 si prefieres
+function buildRounds(n,mode){
+  const mx=maxCards(n); const rounds=[];
+  if(mode==='fixed'){ for(let i=0;i<n;i++) rounds.push(mx>0?Math.min(mx,10):1); }
+  else if(mode==='up'){ for(let c=1;c<=mx;c++) rounds.push(c); }
+  else { for(let c=1;c<=mx;c++) rounds.push(c); for(let c=mx-1;c>=1;c--) rounds.push(c); }
+  return rounds.length?rounds:[1];
+}
+
+// ---------- INICIO ----------
+$('startBtn').onclick=()=>{
+  const inputs=$('nameInputs').querySelectorAll('input');
+  cfg.names=[...inputs].map((inp,i)=>inp.value.trim()||('Jugador '+(i+1)));
+  const rounds=buildRounds(cfg.players,cfg.mode);
+  G={
+    names:cfg.names, rounds, mode:cfg.mode,
+    roundIdx:0, phase:'bid', turn:0,
+    bids:[], wins:[], scores:cfg.names.map(()=>0),
+    history:[] // por ronda: {bids,wins,delta}
+  };
+  $('cfgScreen').classList.add('hidden');
+  $('gameScreen').classList.remove('hidden');
+  $('hsub').textContent=cfg.players+' jugadors';
+  startRound();
+};
+
+function startRound(){
+  G.phase='bid'; G.turn=0; G.bids=[]; G.wins=[];
+  renderRoundBar(); renderEntry(); renderTable();
+}
+
+function renderRoundBar(){
+  $('rNum').textContent=G.roundIdx+1;
+  $('rCards').textContent=G.rounds[G.roundIdx];
+}
+
+function renderEntry(){
+  const cards=G.rounds[G.roundIdx];
+  $('curPlayer').textContent=G.names[G.turn];
+  const done = G.phase==='bid'? G.bids.length : G.wins.length;
+  $('phaseLbl').textContent = G.phase==='bid'
+    ? `Quantes aposta? (0–${cards})`
+    : `Quantes n'ha fet? (0–${cards})`;
+  const pad=$('numpad'); pad.innerHTML='';
+  for(let v=0; v<=cards; v++){
+    const b=document.createElement('button');
+    b.textContent=v;
+    // regla de la última apuesta: no puede sumar exactamente las cartas
+    if(G.phase==='bid' && G.turn===G.names.length-1){
+      const sum=G.bids.reduce((a,x)=>a+x,0);
+      if(sum+v===cards){ b.classList.add('warn'); }
+    }
+    b.onclick=()=>pick(v);
+    pad.appendChild(b);
+  }
+}
+
+function pick(v){
+  const cards=G.rounds[G.roundIdx];
+  if(G.phase==='bid'){
+    // validación última apuesta
+    if(G.turn===G.names.length-1){
+      const sum=G.bids.reduce((a,x)=>a+x,0);
+      if(sum+v===cards){
+        dialog('Aposta no vàlida', `La suma d'apostes no pot ser igual a ${cards}. Tria un altre número.`);
+        return;
+      }
+    }
+    G.bids.push(v);
+    G.turn++;
+    if(G.turn>=G.names.length){ G.phase='win'; G.turn=0; }
+  } else {
+    // fase de bazas ganadas
+    if(G.turn===G.names.length-1){
+      const sum=G.wins.reduce((a,x)=>a+x,0);
+      if(sum+v!==cards){
+        dialog('Bases incompletes', `Les bases fetes han de sumar exactament ${cards}. En falten/sobren (${sum+v} de ${cards}).`);
+        return;
+      }
+    }
+    G.wins.push(v);
+    G.turn++;
+    // autocompletar: si lo ganado ya suma el total, el resto va a 0
+    const sumW=G.wins.reduce((a,x)=>a+x,0);
+    if(sumW===cards){
+      while(G.wins.length<G.names.length) G.wins.push(0);
+      G.turn=G.names.length;
+    }
+    if(G.turn>=G.names.length){ finishRound(); return; }
+  }
+  renderEntry(); renderTable();
+}
+
+function finishRound(){
+  const delta=G.names.map((_,i)=>{
+    const b=G.bids[i], w=G.wins[i];
+    if(b===w) return 10+b*5;      // acierto: 10 + 5 por baza pedida
+    return -Math.abs(b-w)*5;      // fallo: -5 por cada baza de diferencia
+  });
+  G.history.push({bids:[...G.bids], wins:[...G.wins], delta});
+  delta.forEach((d,i)=>G.scores[i]+=d);
+  // siguiente ronda o fin
+  if(G.roundIdx>=G.rounds.length-1){
+    renderTable();
+    const max=Math.max(...G.scores);
+    const winners=G.names.filter((n,i)=>G.scores[i]===max);
+    dialog('🏆 Fi de la partida', `Guanya ${winners.join(' i ')} amb ${max} punts.`);
+    G.phase='end';
+    return;
+  }
+  G.roundIdx++;
+  startRound();
+}
+
+function renderTable(){
+  const t=$('scoreTable');
+  const leader=Math.max(...G.scores);
+  let html='<thead><tr><th></th>';
+  G.names.forEach((n,i)=>{
+    html+=`<th>${n}<span class="tot ${G.scores[i]===leader&&leader!==0?'leader':''}">${G.scores[i]}</span></th>`;
+  });
+  html+='</tr></thead><tbody>';
+  // filas de historial
+  G.history.forEach((h,ri)=>{
+    html+=`<tr><td class="round-lbl">R${ri+1}·${G.rounds[ri]}</td>`;
+    h.delta.forEach((d,i)=>{
+      const sign=d>=0?'+':'';
+      html+=`<td>${h.bids[i]}/<b>${h.wins[i]}</b><br><small style="opacity:.7">${sign}${d}</small></td>`;
+    });
+    html+='</tr>';
+  });
+  // fila ronda actual (en curso)
+  if(G.phase==='bid'||G.phase==='win'){
+    html+=`<tr class="current"><td class="round-lbl">R${G.roundIdx+1}·${G.rounds[G.roundIdx]}</td>`;
+    G.names.forEach((n,i)=>{
+      let cell='';
+      if(G.bids[i]!==undefined) cell=G.bids[i];
+      if(G.wins[i]!==undefined) cell+='/<b>'+G.wins[i]+'</b>';
+      html+=`<td>${cell||'·'}</td>`;
+    });
+    html+='</tr>';
+  }
+  html+='</tbody>';
+  t.innerHTML=html;
+}
+
+// deshacer
+$('undoBtn').onclick=()=>{
+  if(G.phase==='win' && G.wins.length>0){
+    // quitar los ceros autocompletados y el último valor real introducido
+    const cards=G.rounds[G.roundIdx];
+    let sum=G.wins.reduce((a,x)=>a+x,0);
+    if(sum===cards && G.wins.length===G.names.length){
+      // deshacer el autocompletado: eliminar ceros finales hasta el último valor >0 introducido
+      while(G.wins.length>0 && G.wins[G.wins.length-1]===0) G.wins.pop();
+    }
+    G.wins.pop();
+    G.turn=G.wins.length; renderEntry(); renderTable(); return;
+  }
+  if(G.phase==='win' && G.wins.length===0){ G.phase='bid'; G.turn=G.bids.length-1; G.bids.pop(); renderEntry(); renderTable(); return; }
+  if(G.phase==='bid' && G.bids.length>0){ G.bids.pop(); G.turn=G.bids.length; renderEntry(); renderTable(); return; }
+  // retroceder a ronda anterior
+  if(G.phase==='bid' && G.bids.length===0 && G.roundIdx>0){
+    G.roundIdx--; const last=G.history.pop();
+    last.delta.forEach((d,i)=>G.scores[i]-=d);
+    G.phase='win'; G.bids=last.bids; G.wins=last.wins.slice(0,-1); G.turn=G.wins.length;
+    renderRoundBar(); renderEntry(); renderTable();
+  }
+};
+
+// nueva partida
+$('newBtn').onclick=()=>{
+  if(confirm('Començar una nova partida?')){
+    $('gameScreen').classList.add('hidden');
+    $('cfgScreen').classList.remove('hidden');
+    $('hsub').textContent='Configuració';
+  }
+};
+
+// init
+renderNames();
+updateModeExtra();
+</script>
+</body>
+</html>
