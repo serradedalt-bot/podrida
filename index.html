@@ -226,9 +226,9 @@ $('startBtn').onclick=()=>{
   const rounds=buildRounds(cfg.players,cfg.mode);
   G={
     names:cfg.names, rounds, mode:cfg.mode,
-    roundIdx:0, phase:'bid', turn:0,
+    roundIdx:0, phase:'bid', turn:0, starter:0,
     bids:[], wins:[], scores:cfg.names.map(()=>0),
-    history:[] // por ronda: {bids,wins,delta}
+    history:[] // por ronda: {bids,wins,delta,starter}
   };
   $('cfgScreen').classList.add('hidden');
   $('gameScreen').classList.remove('hidden');
@@ -238,8 +238,15 @@ $('startBtn').onclick=()=>{
 
 function startRound(){
   G.phase='bid'; G.turn=0; G.bids=[]; G.wins=[];
+  // el jugador que empieza rota cada mano
+  G.starter = G.roundIdx % G.names.length;
   renderRoundBar(); renderEntry(); renderTable();
 }
+
+// traduce el turno actual (0..N-1) al índice de jugador real
+function playerAt(turn){ return (G.starter + turn) % G.names.length; }
+// cuántas apuestas/bazas se han introducido ya en la ronda
+function countDefined(arr){ let c=0; for(let i=0;i<G.names.length;i++) if(arr[i]!==undefined) c++; return c; }
 
 function renderRoundBar(){
   $('rNum').textContent=G.roundIdx+1;
@@ -248,8 +255,7 @@ function renderRoundBar(){
 
 function renderEntry(){
   const cards=G.rounds[G.roundIdx];
-  $('curPlayer').textContent=G.names[G.turn];
-  const done = G.phase==='bid'? G.bids.length : G.wins.length;
+  $('curPlayer').textContent=G.names[playerAt(G.turn)];
   $('phaseLbl').textContent = G.phase==='bid'
     ? `Quantes aposta? (0–${cards})`
     : `Quantes n'ha fet? (0–${cards})`;
@@ -257,11 +263,6 @@ function renderEntry(){
   for(let v=0; v<=cards; v++){
     const b=document.createElement('button');
     b.textContent=v;
-    // regla de la última apuesta: no puede sumar exactamente las cartas
-    if(G.phase==='bid' && G.turn===G.names.length-1){
-      const sum=G.bids.reduce((a,x)=>a+x,0);
-      if(sum+v===cards){ b.classList.add('warn'); }
-    }
     b.onclick=()=>pick(v);
     pad.appendChild(b);
   }
@@ -269,33 +270,27 @@ function renderEntry(){
 
 function pick(v){
   const cards=G.rounds[G.roundIdx];
+  const pid=playerAt(G.turn);
   if(G.phase==='bid'){
-    // validación última apuesta
-    if(G.turn===G.names.length-1){
-      const sum=G.bids.reduce((a,x)=>a+x,0);
-      if(sum+v===cards){
-        dialog('Aposta no vàlida', `La suma d'apostes no pot ser igual a ${cards}. Tria un altre número.`);
-        return;
-      }
-    }
-    G.bids.push(v);
+    G.bids[pid]=v;
     G.turn++;
     if(G.turn>=G.names.length){ G.phase='win'; G.turn=0; }
   } else {
     // fase de bazas ganadas
-    if(G.turn===G.names.length-1){
-      const sum=G.wins.reduce((a,x)=>a+x,0);
+    const isLast = G.turn===G.names.length-1;
+    if(isLast){
+      const sum=G.wins.reduce((a,x)=>a+(x||0),0);
       if(sum+v!==cards){
         dialog('Bases incompletes', `Les bases fetes han de sumar exactament ${cards}. En falten/sobren (${sum+v} de ${cards}).`);
         return;
       }
     }
-    G.wins.push(v);
+    G.wins[pid]=v;
     G.turn++;
     // autocompletar: si lo ganado ya suma el total, el resto va a 0
-    const sumW=G.wins.reduce((a,x)=>a+x,0);
+    const sumW=G.wins.reduce((a,x)=>a+(x||0),0);
     if(sumW===cards){
-      while(G.wins.length<G.names.length) G.wins.push(0);
+      for(let i=0;i<G.names.length;i++) if(G.wins[i]===undefined) G.wins[i]=0;
       G.turn=G.names.length;
     }
     if(G.turn>=G.names.length){ finishRound(); return; }
@@ -309,7 +304,7 @@ function finishRound(){
     if(b===w) return 10+b*5;      // acierto: 10 + 5 por baza pedida
     return -Math.abs(b-w)*5;      // fallo: -5 por cada baza de diferencia
   });
-  G.history.push({bids:[...G.bids], wins:[...G.wins], delta});
+  G.history.push({bids:[...G.bids], wins:[...G.wins], delta, starter:G.starter});
   delta.forEach((d,i)=>G.scores[i]+=d);
   // siguiente ronda o fin
   if(G.roundIdx>=G.rounds.length-1){
@@ -329,7 +324,8 @@ function renderTable(){
   const leader=Math.max(...G.scores);
   let html='<thead><tr><th></th>';
   G.names.forEach((n,i)=>{
-    html+=`<th>${n}<span class="tot ${G.scores[i]===leader&&leader!==0?'leader':''}">${G.scores[i]}</span></th>`;
+    const isMano = (G.phase==='bid'||G.phase==='win') && i===G.starter;
+    html+=`<th>${isMano?'♦ ':''}${n}<span class="tot ${G.scores[i]===leader&&leader!==0?'leader':''}">${G.scores[i]}</span></th>`;
   });
   html+='</tr></thead><tbody>';
   // filas de historial
@@ -358,24 +354,46 @@ function renderTable(){
 
 // deshacer
 $('undoBtn').onclick=()=>{
-  if(G.phase==='win' && G.wins.length>0){
-    // quitar los ceros autocompletados y el último valor real introducido
-    const cards=G.rounds[G.roundIdx];
-    let sum=G.wins.reduce((a,x)=>a+x,0);
-    if(sum===cards && G.wins.length===G.names.length){
-      // deshacer el autocompletado: eliminar ceros finales hasta el último valor >0 introducido
-      while(G.wins.length>0 && G.wins[G.wins.length-1]===0) G.wins.pop();
+  const cards=G.rounds[G.roundIdx];
+  // en fase de bazas con al menos una introducida
+  if(G.phase==='win' && countDefined(G.wins)>0){
+    const sum=G.wins.reduce((a,x)=>a+(x||0),0);
+    // si se autocompletó (suma exacta y todas definidas), deshacer los ceros de relleno
+    if(sum===cards && countDefined(G.wins)===G.names.length){
+      // eliminar las bazas de los jugadores posteriores al último con valor introducido manualmente
+      // recorremos turnos hacia atrás quitando ceros de relleno hasta el último valor real
+      let t=G.names.length-1;
+      while(t>0 && G.wins[playerAt(t)]===0){ G.wins[playerAt(t)]=undefined; t--; }
+      G.turn=t+1;
     }
-    G.wins.pop();
-    G.turn=G.wins.length; renderEntry(); renderTable(); return;
+    // quitar el último valor introducido según el turno
+    G.turn--;
+    G.wins[playerAt(G.turn)]=undefined;
+    renderEntry(); renderTable(); return;
   }
-  if(G.phase==='win' && G.wins.length===0){ G.phase='bid'; G.turn=G.bids.length-1; G.bids.pop(); renderEntry(); renderTable(); return; }
-  if(G.phase==='bid' && G.bids.length>0){ G.bids.pop(); G.turn=G.bids.length; renderEntry(); renderTable(); return; }
-  // retroceder a ronda anterior
-  if(G.phase==='bid' && G.bids.length===0 && G.roundIdx>0){
+  // pasar de bazas (vacías) de vuelta a apuestas
+  if(G.phase==='win' && countDefined(G.wins)===0){
+    G.phase='bid'; G.turn=G.names.length-1;
+    G.bids[playerAt(G.turn)]=undefined;
+    renderEntry(); renderTable(); return;
+  }
+  // deshacer una apuesta
+  if(G.phase==='bid' && countDefined(G.bids)>0){
+    G.turn--;
+    G.bids[playerAt(G.turn)]=undefined;
+    renderEntry(); renderTable(); return;
+  }
+  // retroceder a la ronda anterior
+  if(G.phase==='bid' && countDefined(G.bids)===0 && G.roundIdx>0){
     G.roundIdx--; const last=G.history.pop();
     last.delta.forEach((d,i)=>G.scores[i]-=d);
-    G.phase='win'; G.bids=last.bids; G.wins=last.wins.slice(0,-1); G.turn=G.wins.length;
+    G.starter=last.starter;
+    G.phase='win';
+    G.bids=[...last.bids];
+    G.wins=[...last.wins];
+    // quitar la última baza (la del último turno) para volver a pedirla
+    G.turn=G.names.length-1;
+    G.wins[playerAt(G.turn)]=undefined;
     renderRoundBar(); renderEntry(); renderTable();
   }
 };
